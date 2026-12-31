@@ -1,0 +1,216 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Channel messages API",
+    "version": "1.0.0",
+    "description": "Active messages expire strictly after serverNow. Reading does not mark messages as read. No authentication is required."
+  },
+  "servers": [{ "url": "/" }],
+  "paths": {
+    "/api/channels": {
+      "get": {
+        "operationId": "getChannelsForUser",
+        "summary": "List channels with the latest active message and unread count",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "query",
+            "required": true,
+            "description": "Sample users: 1, 2, 3. Unknown IDs have no read messages.",
+            "schema": { "$ref": "#/components/schemas/Id" },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "All channels ordered by ID, including empty channels.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["serverNow", "channels"],
+                  "properties": {
+                    "serverNow": { "type": "string", "format": "date-time" },
+                    "channels": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Channel" }
+                    }
+                  }
+                },
+                "example": {
+                  "serverNow": "2026-12-31T10:00:00Z",
+                  "channels": [
+                    {
+                      "id": 5,
+                      "name": "Random",
+                      "latestMessage": null,
+                      "unreadCount": 0
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/InvalidParameter" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/channels/{channelId}/messages": {
+      "get": {
+        "operationId": "getChannelMessages",
+        "summary": "List active messages in chronological order, then by ID",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "schema": { "$ref": "#/components/schemas/Id" },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Existing channel; messages may be empty.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["serverNow", "messages"],
+                  "properties": {
+                    "serverNow": { "type": "string", "format": "date-time" },
+                    "messages": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Message" }
+                    }
+                  }
+                },
+                "example": {
+                  "serverNow": "2026-12-31T10:00:00Z",
+                  "messages": [
+                    {
+                      "id": 15,
+                      "channelId": 1,
+                      "type": "text",
+                      "content": "Hello",
+                      "createdAt": "2026-12-31T09:59:00Z",
+                      "expiresAt": "2026-12-31T10:02:00Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/InvalidParameter" },
+          "404": {
+            "description": "Channel does not exist.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": {
+                  "error": {
+                    "code": "CHANNEL_NOT_FOUND",
+                    "message": "Channel not found."
+                  }
+                }
+              }
+            }
+          },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Id": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483647,
+        "example": 1
+      },
+      "Message": {
+        "type": "object",
+        "required": [
+          "id",
+          "channelId",
+          "type",
+          "content",
+          "createdAt",
+          "expiresAt"
+        ],
+        "properties": {
+          "id": { "$ref": "#/components/schemas/Id" },
+          "channelId": { "$ref": "#/components/schemas/Id" },
+          "type": { "type": "string", "enum": ["text", "image"] },
+          "content": {
+            "type": "string",
+            "description": "Plain text or a Base64 image data URL. Image data may be invalid.",
+            "example": "Hello"
+          },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "expiresAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Channel": {
+        "type": "object",
+        "required": ["id", "name", "latestMessage", "unreadCount"],
+        "properties": {
+          "id": { "$ref": "#/components/schemas/Id" },
+          "name": { "type": "string", "example": "General" },
+          "latestMessage": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/Message" },
+              { "type": "null" }
+            ]
+          },
+          "unreadCount": { "type": "integer", "minimum": 0, "example": 3 }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": { "type": "string" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "InvalidParameter": {
+        "description": "Missing, repeated or invalid ID parameter.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" },
+            "example": {
+              "error": {
+                "code": "INVALID_PARAMETER",
+                "message": "userId must be an integer between 1 and 2147483647."
+              }
+            }
+          }
+        }
+      },
+      "ServerError": {
+        "description": "Database unavailable, query timeout or unexpected server error.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" },
+            "example": {
+              "error": {
+                "code": "INTERNAL_ERROR",
+                "message": "Unable to load data. Please try again later."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,123 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">User 1 · updates every 5 seconds</p>
+      <h1>Channel messages</h1>
+    </div>
+    <a href="/api/docs/" target="_blank" rel="noopener noreferrer">API docs</a>
+  </header>
+
+  <main class="workspace">
+    <aside class="channels-panel" aria-labelledby="channels-heading">
+      <h2 id="channels-heading">Channels</h2>
+      @let channels = store.channelsState();
+      @switch (channels.status) {
+        @case ('loading') {
+          <p class="state" role="status">Loading channels…</p>
+        }
+        @case ('error') {
+          <div class="state error" role="alert">
+            <p>Unable to load channels.</p>
+            <button type="button" (click)="store.refresh()">Try again</button>
+          </div>
+        }
+        @case ('ready') {
+          @if (channels.stale) {
+            <p class="notice" role="status">
+              Could not refresh channels. Retrying automatically.
+            </p>
+          }
+          @if (channels.data.length === 0) {
+            <p class="state">No channels available.</p>
+          } @else {
+            <nav aria-label="Channels">
+              <ul class="channel-list">
+                @for (channel of channels.data; track channel.id) {
+                  <li>
+                    <button
+                      type="button"
+                      class="channel-button"
+                      [class.selected]="
+                        channel.id === store.selectedChannelId()
+                      "
+                      [attr.aria-current]="
+                        channel.id === store.selectedChannelId() ? 'true' : null
+                      "
+                      (click)="store.selectChannel(channel.id)"
+                    >
+                      <span class="channel-title">
+                        <span>{{ channel.name }}</span>
+                        <span
+                          class="unread-count"
+                          [attr.aria-label]="channel.unreadCount + ' unread'"
+                        >
+                          {{ channel.unreadCount }}
+                        </span>
+                      </span>
+                      <span class="channel-preview">
+                        @if (channel.latestMessage; as latest) {
+                          {{
+                            latest.type === 'image' ? 'Image' : latest.content
+                          }}
+                        } @else if (channel.previewUnavailable) {
+                          Preview unavailable
+                        } @else {
+                          No active messages
+                        }
+                      </span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            </nav>
+          }
+        }
+      }
+    </aside>
+
+    <section class="messages-panel" aria-labelledby="messages-heading">
+      <header class="messages-heading">
+        <h2 id="messages-heading">
+          {{ store.selectedChannel()?.name ?? 'Messages' }}
+        </h2>
+        <span class="muted">Expired messages disappear automatically</span>
+      </header>
+
+      @if (store.selectedChannelId() === null) {
+        <p class="state">Select a channel to view its messages.</p>
+      } @else {
+        @let messages = store.messagesState();
+        @switch (messages.status) {
+          @case ('loading') {
+            <p class="state loading-state" role="status">Loading messages…</p>
+          }
+          @case ('error') {
+            <div class="state error" role="alert">
+              <p>Unable to load messages.</p>
+              <button type="button" (click)="store.refresh()">Try again</button>
+            </div>
+          }
+          @case ('ready') {
+            @if (messages.stale) {
+              <p class="notice" role="status">
+                Could not refresh messages. Showing cached data and retrying
+                automatically.
+              </p>
+            }
+            @if (messages.data.length === 0) {
+              <p class="state" role="status">
+                No active messages in this channel.
+              </p>
+            } @else {
+              <ol class="message-list">
+                @for (message of messages.data; track message.id) {
+                  <li><app-message [message]="message" /></li>
+                }
+              </ol>
+            }
+          }
+        }
+      }
+    </section>
+  </main>
+</div>
